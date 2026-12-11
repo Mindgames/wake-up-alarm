@@ -6,7 +6,7 @@ A local macOS alarm. Open `build/Wake up alarm.app`, choose a wake time and the 
 
 ### Alarm setup
 
-![Wake up alarm setup with the rooster artwork, wake time, music and alarm sound menus, and audio output picker](screenshots/setup.png)
+![Wake up alarm's retro radio console with rooster artwork, a large mint clock, and music, alarm, and audio output controls](screenshots/setup.png)
 
 ### Alarm armed
 
