@@ -32,6 +32,6 @@ for size in 16 32 128 256 512; do
 done
 iconutil -c icns "$iconset" -o "$app/Contents/Resources/AppIcon.icns"
 cp rooster.wav "$app/Contents/Resources/rooster.wav"
-swiftc main.swift -o "$app/Contents/MacOS/WakeUp"
+swiftc -target "$(uname -m)-apple-macos13.0" main.swift -o "$app/Contents/MacOS/WakeUp"
 codesign --force --sign - "$app"
 if [[ "${1:-}" == "--open" ]]; then open "$app"; fi
