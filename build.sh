@@ -31,7 +31,7 @@ for size in 16 32 128 256 512; do
   sips -z "$double" "$double" AppIcon.png --out "$iconset/icon_${size}x${size}@2x.png" >/dev/null
 done
 iconutil -c icns "$iconset" -o "$app/Contents/Resources/AppIcon.icns"
-cp rooster.wav "$app/Contents/Resources/rooster.wav"
+cp rooster.wav RadioStudio.jpg "$app/Contents/Resources/"
 swiftc -target "$(uname -m)-apple-macos13.0" main.swift -o "$app/Contents/MacOS/WakeUp"
 codesign --force --sign - "$app"
 if [[ "${1:-}" == "--open" ]]; then open "$app"; fi

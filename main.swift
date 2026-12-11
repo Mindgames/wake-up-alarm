@@ -217,7 +217,7 @@ final class Sound {
 }
 
 final class AlarmApp: NSObject, NSApplicationDelegate, NSWindowDelegate, ObservableObject {
-    let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 732, height: 502), styleMask: [.titled, .closable, .miniaturizable, .fullSizeContentView], backing: .buffered, defer: false)
+    let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 820, height: 550), styleMask: [.titled, .closable, .miniaturizable, .fullSizeContentView], backing: .buffered, defer: false)
     @Published var time = Calendar.current.date(bySettingHour: 7, minute: 0, second: 0, of: Date()) ?? Date()
     @Published var delay = "3"
     @Published var wakeMusic: WakeMusic = .sunrise {
@@ -267,7 +267,7 @@ final class AlarmApp: NSObject, NSApplicationDelegate, NSWindowDelegate, Observa
         let hostingView = NSHostingView(rootView: AlarmView(alarm: self))
         hostingView.sizingOptions = []
         window.contentView = hostingView
-        window.setFrame(NSRect(origin: window.frame.origin, size: NSSize(width: 732, height: 502)), display: false)
+        window.setFrame(NSRect(origin: window.frame.origin, size: NSSize(width: 820, height: 550)), display: false)
         window.center()
         setupMenuBar()
         showWindow()
@@ -344,10 +344,14 @@ final class AlarmApp: NSObject, NSApplicationDelegate, NSWindowDelegate, Observa
         }
     }
 
-    @objc func arm() {
+    func nextWakeDate(after now: Date) -> Date? {
         let calendar = Calendar.current
         let components = calendar.dateComponents([.hour, .minute], from: time)
-        guard let next = calendar.nextDate(after: Date(), matching: components, matchingPolicy: .nextTime) else { return }
+        return calendar.nextDate(after: now, matching: components, matchingPolicy: .nextTime)
+    }
+
+    @objc func arm() {
+        guard let next = nextWakeDate(after: Date()) else { return }
         guard let minutes = Int(delay), (1...60).contains(minutes) else {
             show("Enter 1–60 minutes of music.")
             return
@@ -477,9 +481,11 @@ final class AlarmApp: NSObject, NSApplicationDelegate, NSWindowDelegate, Observa
 
 struct AlarmView: View {
     @ObservedObject var alarm: AlarmApp
-    @Environment(\.colorScheme) private var colorScheme
+    @State private var editingWakeTime = false
 
-    private let turquoise = Color(red: 0.04, green: 0.57, blue: 0.55)
+    private let mint = Color(red: 0.56, green: 1, blue: 0.80)
+    private let lemon = Color(red: 1, green: 0.86, blue: 0.53)
+    private let ink = Color(red: 0.11, green: 0.07, blue: 0.15)
     private let coral = Color(red: 0.98, green: 0.29, blue: 0.30)
     private static let rooster = Bundle.main.url(forResource: "AppIcon", withExtension: "icns")
         .flatMap { NSImage(contentsOf: $0) }
@@ -489,9 +495,10 @@ struct AlarmView: View {
             artwork
                 .frame(width: 252)
 
-            VStack(alignment: .leading, spacing: 18) {
+            VStack(alignment: .leading, spacing: 15) {
                 Text("Wake up alarm")
-                    .font(.system(size: 30, weight: .bold, design: .rounded))
+                    .font(.system(size: 33, weight: .black, design: .rounded))
+                    .tracking(-1.3)
                     .accessibilityAddTraits(.isHeader)
 
                 if alarm.musicStarted == nil {
@@ -508,12 +515,10 @@ struct AlarmView: View {
             .padding(.vertical, 28)
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .center)
             .background {
-                LinearGradient(
-                    colors: [coral.opacity(colorScheme == .dark ? 0.15 : 0.09),
-                             turquoise.opacity(colorScheme == .dark ? 0.18 : 0.10)],
-                    startPoint: .topTrailing, endPoint: .bottomLeading
-                )
+                LinearGradient(colors: [Color(red: 0.28, green: 0.10, blue: 0.24), ink, .black],
+                               startPoint: .topTrailing, endPoint: .bottomLeading)
             }
+            .environment(\.colorScheme, .dark)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .ignoresSafeArea()
@@ -570,42 +575,60 @@ struct AlarmView: View {
     }
 
     private var activeDisplay: some View {
-        VStack(spacing: 8) {
+        let accent = alarm.ringing ? coral : (alarm.spoken == nil ? mint : lemon)
+        return VStack(spacing: 10) {
             if alarm.ringing {
                 Image(systemName: "bell.and.waves.left.and.right.fill")
-                    .font(.system(size: 44, weight: .semibold))
-                    .foregroundStyle(coral)
+                    .font(.system(size: 51, weight: .semibold))
                     .accessibilityHidden(true)
-                Text(alarm.playingAlarm.rawValue)
-                    .font(.title2.bold())
+                Text(alarm.playingAlarm.rawValue).font(.title.bold())
             } else if let seconds = alarm.spoken {
                 Text(seconds, format: .number)
-                    .font(.system(size: 60, weight: .bold, design: .rounded))
+                    .font(.system(size: 89, weight: .black, design: .rounded))
                     .monospacedDigit()
                     .accessibilityLabel("\(seconds) seconds until the alarm")
-                Text("Countdown")
-                    .foregroundStyle(.secondary)
-                    .accessibilityHidden(true)
+                Text("Countdown").font(.headline).accessibilityHidden(true)
             } else {
-                Image(systemName: "waveform")
-                    .font(.system(size: 44, weight: .semibold))
-                    .foregroundStyle(turquoise)
-                    .accessibilityHidden(true)
-                Text("Wake-up music")
-                    .font(.title2.bold())
+                Label("Wake-up music", systemImage: "waveform").font(.title.bold())
+                if let volume = alarm.appliedVolume {
+                    volumeMeter(volume)
+                }
             }
         }
-        .frame(maxWidth: .infinity, minHeight: 130)
-        .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 22))
+        .foregroundStyle(accent)
+        .frame(maxWidth: .infinity, minHeight: 254)
+        .background {
+            RoundedRectangle(cornerRadius: 22)
+                .fill(RadialGradient(colors: [accent.opacity(0.22), ink],
+                                     center: .center, startRadius: 0, endRadius: 230))
+        }
+        .overlay {
+            RoundedRectangle(cornerRadius: 22).strokeBorder(accent.opacity(0.35))
+                .allowsHitTesting(false)
+        }
+    }
+
+    private func volumeMeter(_ volume: Int) -> some View {
+        VStack(spacing: 8) {
+            HStack(spacing: 4) {
+                ForEach(1...20, id: \.self) { step in
+                    Capsule()
+                        .fill(mint.opacity(volume >= step * 5 ? 1 : 0.13))
+                        .frame(width: 8, height: 20)
+                }
+            }
+            .accessibilityHidden(true)
+            Text("Volume \(volume)%").font(.callout.monospacedDigit())
+        }
     }
 
     private var statusCard: some View {
         HStack(spacing: 12) {
             Image(systemName: statusSymbol)
                 .font(.system(size: 16, weight: .semibold))
-                .foregroundStyle(alarm.ringing ? coral : turquoise)
+                .foregroundStyle(alarm.ringing ? coral : mint)
                 .frame(width: 34, height: 34)
-                .background((alarm.ringing ? coral : turquoise).opacity(0.14), in: Circle())
+                .background((alarm.ringing ? coral : mint).opacity(0.14), in: Circle())
                 .accessibilityHidden(true)
 
             VStack(alignment: .leading, spacing: 4) {
@@ -622,52 +645,23 @@ struct AlarmView: View {
                     } else {
                         Text(alarm.status).font(.callout.weight(.semibold))
                     }
-                    if let volume = alarm.appliedVolume, alarm.spoken == nil, !alarm.ringing {
-                        ProgressView(value: Double(volume), total: 100) {
-                            Text("Volume \(volume)%").font(.caption).foregroundStyle(.secondary)
-                        }
-                        .tint(turquoise)
-                    }
+
                 }
             }
         }
         .padding(.horizontal, 12)
         .padding(.vertical, 8)
         .frame(maxWidth: .infinity, minHeight: 58, alignment: .leading)
-        .background(.thinMaterial, in: RoundedRectangle(cornerRadius: 16))
+        .background(.white.opacity(0.055), in: RoundedRectangle(cornerRadius: 14))
         .accessibilityElement(children: .combine)
     }
 
     private var settings: some View {
         VStack(spacing: 12) {
+            clockConsole
+
             HStack(spacing: 12) {
-                settingTile("Wake time", icon: "alarm") {
-                    DatePicker("Wake time", selection: $alarm.time, displayedComponents: .hourAndMinute)
-                        .labelsHidden()
-                        .controlSize(.large)
-                }
-
-                settingTile("Music duration", icon: "hourglass") {
-                    HStack(spacing: 7) {
-                        TextField("Minutes of music", text: $alarm.delay)
-                            .textFieldStyle(.plain)
-                            .multilineTextAlignment(.trailing)
-                            .font(.system(size: 21, weight: .semibold, design: .rounded))
-                            .monospacedDigit()
-                            .frame(width: 32)
-                            .padding(.vertical, 2)
-                            .background(.primary.opacity(0.07), in: RoundedRectangle(cornerRadius: 5))
-                        Text("min").font(.callout).foregroundStyle(.secondary)
-                        Spacer(minLength: 0)
-                        Stepper("Music duration", onIncrement: { adjustDuration(by: 1) },
-                                onDecrement: { adjustDuration(by: -1) })
-                            .labelsHidden()
-                    }
-                }
-            }
-
-            VStack(spacing: 0) {
-                audioRow("Wake-up music", icon: "music.note") {
+                channel("Wake-up music", icon: "record.circle.fill", accent: lemon) {
                     selectionMenu("Wake-up music", value: alarm.wakeMusic.rawValue) {
                         Picker("Wake-up music", selection: $alarm.wakeMusic) {
                             ForEach(WakeMusic.allCases, id: \.self) { music in
@@ -678,9 +672,7 @@ struct AlarmView: View {
                     }
                 }
 
-                Divider().padding(.leading, 36)
-
-                audioRow("Alarm sound", icon: "bell") {
+                channel("Alarm sound", icon: "bolt.fill", accent: coral) {
                     selectionMenu("Alarm sound", value: alarm.finalAlarm.rawValue) {
                         Picker("Alarm sound", selection: $alarm.finalAlarm) {
                             ForEach(FinalAlarm.allCases, id: \.self) { sound in
@@ -690,32 +682,163 @@ struct AlarmView: View {
                         .pickerStyle(.inline)
                     }
                 }
+            }
 
-                Divider().padding(.leading, 36)
-
-                audioRow("Audio output", icon: "speaker.wave.2") {
-                    selectionMenu("Audio output", value: selectedOutputName) {
-                        Picker("Audio output", selection: $alarm.selectedOutput) {
-                            if alarm.selectedOutput == nil {
-                                Text("Choose an output").tag(nil as AudioDeviceID?)
-                            }
-                            ForEach(alarm.devices, id: \.id) { output in
-                                Text(output.name).tag(Optional(output.id))
-                            }
+            audioRow("Audio output", icon: "speaker.wave.2") {
+                selectionMenu("Audio output", value: selectedOutputName) {
+                    Picker("Audio output", selection: $alarm.selectedOutput) {
+                        if alarm.selectedOutput == nil {
+                            Text("Choose an output").tag(nil as AudioDeviceID?)
                         }
-                        .pickerStyle(.inline)
-                        Divider()
-                        Button("Refresh Audio Outputs", action: alarm.refresh)
+                        ForEach(alarm.devices, id: \.id) { output in
+                            Text(output.name).tag(Optional(output.id))
+                        }
                     }
+                    .pickerStyle(.inline)
+                    Divider()
+                    Button("Refresh Audio Outputs", action: alarm.refresh)
                 }
             }
-            .padding(.horizontal, 13)
-            .padding(.vertical, 3)
-            .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 18))
-            .overlay {
-                RoundedRectangle(cornerRadius: 18).strokeBorder(.primary.opacity(0.07))
-                    .allowsHitTesting(false)
+            .padding(.horizontal, 12)
+            .background(.white.opacity(0.055), in: RoundedRectangle(cornerRadius: 13))
+        }
+    }
+
+    private static let studio = Bundle.main.url(forResource: "RadioStudio", withExtension: "jpg")
+        .flatMap { NSImage(contentsOf: $0) }
+
+    private var clockConsole: some View {
+        HStack(alignment: .center, spacing: 20) {
+            VStack(alignment: .leading, spacing: 0) {
+                Text("Wake time")
+                    .font(.caption.weight(.semibold))
+                    .foregroundStyle(.white.opacity(0.75))
+                wakeTimeButton
+                TimelineView(.everyMinute) { context in
+                    if let next = alarm.nextWakeDate(after: context.date) {
+                        let calendar = Calendar.current
+                        if calendar.isDate(next, inSameDayAs: context.date) {
+                            Text("Today")
+                        } else if let tomorrow = calendar.date(byAdding: .day, value: 1, to: context.date),
+                                  calendar.isDate(next, inSameDayAs: tomorrow) {
+                            Text("Tomorrow")
+                        } else {
+                            Text(next, format: .dateTime.weekday(.wide))
+                        }
+                    }
+                }
+                .font(.caption.weight(.medium))
+                .foregroundStyle(.white.opacity(0.75))
             }
+            .frame(maxWidth: .infinity, alignment: .leading)
+
+            musicDurationTile
+                .frame(width: 150)
+        }
+        .padding(.horizontal, 20)
+        .frame(height: 130)
+        .background {
+            GeometryReader { geometry in
+                ZStack {
+                    ink
+                    if let studio = Self.studio {
+                        Image(nsImage: studio)
+                            .resizable()
+                            .scaledToFill()
+                            .frame(width: geometry.size.width, height: geometry.size.height)
+                    }
+                    LinearGradient(colors: [ink.opacity(0.86), ink.opacity(0.28), ink.opacity(0.45)],
+                                   startPoint: .leading, endPoint: .trailing)
+                }
+            }
+            .accessibilityHidden(true)
+        }
+        .clipShape(RoundedRectangle(cornerRadius: 22))
+        .overlay {
+            RoundedRectangle(cornerRadius: 22)
+                .strokeBorder(.white.opacity(0.16))
+                .allowsHitTesting(false)
+        }
+    }
+
+    private var wakeTimeButton: some View {
+        Button {
+            editingWakeTime.toggle()
+        } label: {
+            HStack(alignment: .center, spacing: 10) {
+                Text(alarm.time, format: .dateTime.hour().minute())
+                    .font(.system(size: 64, weight: .black, design: .rounded))
+                    .monospacedDigit()
+                    .tracking(-3.5)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.5)
+                    .foregroundStyle(mint)
+                Image(systemName: "chevron.down")
+                    .font(.caption.weight(.bold))
+                    .foregroundStyle(mint)
+                    .frame(width: 23, height: 23)
+                    .background(mint.opacity(0.13), in: Circle())
+            }
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel("Edit wake time")
+        .accessibilityValue(alarm.time.formatted(date: .omitted, time: .shortened))
+        .help("Edit wake time")
+        .popover(isPresented: $editingWakeTime, arrowEdge: .bottom) {
+            VStack(alignment: .leading, spacing: 12) {
+                DatePicker("Wake time", selection: $alarm.time, displayedComponents: .hourAndMinute)
+                    .controlSize(.large)
+                Button("Done") { editingWakeTime = false }
+                    .keyboardShortcut(.defaultAction)
+                    .frame(maxWidth: .infinity, alignment: .trailing)
+            }
+            .padding(16)
+        }
+    }
+
+    private var musicDurationTile: some View {
+        VStack(spacing: 8) {
+            Text("Music duration")
+                .font(.caption.weight(.semibold))
+                .foregroundStyle(lemon)
+
+            HStack(spacing: 5) {
+                durationButton(-1)
+                TextField("Minutes of music", text: $alarm.delay)
+                    .textFieldStyle(.plain)
+                    .multilineTextAlignment(.trailing)
+                    .font(.system(size: 24, weight: .bold, design: .rounded))
+                    .monospacedDigit()
+                    .frame(width: 31)
+                Text("min").font(.caption.weight(.medium)).foregroundStyle(.secondary)
+                durationButton(1)
+            }
+        }
+        .padding(9)
+        .frame(maxWidth: .infinity)
+        .background(ink.opacity(0.88), in: RoundedRectangle(cornerRadius: 15))
+        .overlay {
+            RoundedRectangle(cornerRadius: 15)
+                .strokeBorder(lemon.opacity(0.26))
+                .allowsHitTesting(false)
+        }
+    }
+
+    @ViewBuilder private func durationButton(_ change: Int) -> some View {
+        let button = Button {
+            adjustDuration(by: change)
+        } label: {
+            Image(systemName: change > 0 ? "plus" : "minus")
+                .font(.system(size: 12, weight: .semibold))
+                .frame(width: 20, height: 20)
+        }
+        .accessibilityLabel(change > 0 ? "Add one minute" : "Subtract one minute")
+        .disabled((Int(alarm.delay) ?? 3) == (change > 0 ? 60 : 1))
+        if #available(macOS 26, *) {
+            button.buttonStyle(.glass).buttonBorderShape(.circle)
+        } else {
+            button.buttonStyle(.bordered)
         }
     }
 
@@ -723,20 +846,35 @@ struct AlarmView: View {
         alarm.devices.first { $0.id == alarm.selectedOutput }?.name ?? "Choose an output"
     }
 
-    private func settingTile<Content: View>(_ title: String, icon: String, @ViewBuilder content: () -> Content) -> some View {
-        VStack(alignment: .leading, spacing: 8) {
-            Label(title, systemImage: icon)
-                .font(.callout.weight(.semibold))
-                .foregroundStyle(.secondary)
-            content()
-                .frame(height: 30)
+    private func channel<Content: View>(_ title: String, icon: String, accent: Color,
+                                        @ViewBuilder content: () -> Content) -> some View {
+        HStack(spacing: 10) {
+            Image(systemName: icon)
+                .font(.system(size: 24, weight: .bold))
+                .foregroundStyle(ink)
+                .frame(width: 47, height: 47)
+                .background {
+                    RoundedRectangle(cornerRadius: 11)
+                        .fill(LinearGradient(colors: [accent, accent.opacity(0.68)],
+                                             startPoint: .topLeading, endPoint: .bottomTrailing))
+                }
+                .rotationEffect(.degrees(-6))
+                .accessibilityHidden(true)
+
+            VStack(alignment: .leading, spacing: 1) {
+                Text(title).font(.caption.weight(.semibold)).foregroundStyle(.secondary)
+                content()
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
         }
-        .padding(13)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 18))
-        .overlay {
-            RoundedRectangle(cornerRadius: 18).strokeBorder(.primary.opacity(0.07))
-                .allowsHitTesting(false)
+        .padding(11)
+        .frame(maxWidth: .infinity, minHeight: 73, alignment: .leading)
+        .background {
+            RoundedRectangle(cornerRadius: 16)
+                .fill(accent.opacity(0.10))
+                .overlay {
+                    RoundedRectangle(cornerRadius: 16).strokeBorder(accent.opacity(0.25))
+                }
         }
     }
 
@@ -744,9 +882,9 @@ struct AlarmView: View {
         HStack(spacing: 9) {
             Image(systemName: icon)
                 .font(.system(size: 13, weight: .semibold))
-                .foregroundStyle(colorScheme == .dark ? Color.mint : turquoise)
+                .foregroundStyle(mint)
                 .frame(width: 27, height: 27)
-                .background(turquoise.opacity(0.13), in: RoundedRectangle(cornerRadius: 7))
+                .background(mint.opacity(0.13), in: RoundedRectangle(cornerRadius: 7))
                 .accessibilityHidden(true)
             Text(title)
                 .font(.callout.weight(.medium))
@@ -798,21 +936,29 @@ struct AlarmView: View {
         if #available(macOS 26, *) {
             GlassEffectContainer(spacing: 10) {
                 HStack(spacing: 10) {
-                    armButton.buttonStyle(.glassProminent)
-                    testButton.buttonStyle(.glass)
                     if alarm.musicStarted != nil {
                         stopButton.buttonStyle(.glassProminent)
                     } else {
-                        stopButton.buttonStyle(.glass)
+                        armButton.buttonStyle(.glassProminent)
+                        testButton.buttonStyle(.glass)
+                        if alarm.scheduled != nil {
+                            stopButton.buttonStyle(.glass)
+                        }
                     }
                 }
             }
             .controlSize(.large)
         } else {
             HStack(spacing: 10) {
-                armButton.buttonStyle(.borderedProminent)
-                testButton.buttonStyle(.bordered)
-                stopButton.buttonStyle(.bordered)
+                if alarm.musicStarted != nil {
+                    stopButton.buttonStyle(.borderedProminent)
+                } else {
+                    armButton.buttonStyle(.borderedProminent)
+                    testButton.buttonStyle(.bordered)
+                    if alarm.scheduled != nil {
+                        stopButton.buttonStyle(.bordered)
+                    }
+                }
             }
             .controlSize(.large)
         }
@@ -821,14 +967,17 @@ struct AlarmView: View {
     private var armButton: some View {
         Button(action: alarm.arm) {
             Label(alarm.scheduled == nil ? "Arm Alarm" : "Re-arm", systemImage: "alarm")
+                .font(.body.weight(.bold))
+                .frame(maxWidth: .infinity, minHeight: 25)
         }
-        .tint(turquoise)
-        .disabled(alarm.musicStarted != nil)
+        .tint(mint)
     }
 
     private var testButton: some View {
         Button(action: alarm.test) {
             Label("Test", systemImage: "play.fill")
+                .padding(.horizontal, 8)
+                .frame(minHeight: 25)
         }
         .disabled(alarm.scheduled != nil || alarm.musicStarted != nil)
         .help(alarm.scheduled == nil ? "Run the full alarm in test mode" : "Disarm the scheduled alarm before testing")
@@ -845,6 +994,8 @@ struct AlarmView: View {
     private var stopAction: some View {
         Button(role: .destructive, action: alarm.stop) {
             Label(alarm.scheduled == nil ? "Stop" : "Disarm", systemImage: "stop.fill")
+                .font(.body.weight(.bold))
+                .frame(maxWidth: alarm.musicStarted == nil ? nil : .infinity, minHeight: 25)
         }
         .tint(coral)
     }
